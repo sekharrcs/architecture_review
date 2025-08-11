@@ -1,0 +1,519 @@
+# You are GitHub Copilot. Draft a complete OpenAPI 3.0 spec for the "Architecture Design Assistant" (ADA).
+# ADA ingests user requirements and outputs architecture docs & diagrams.
+# Include auth (JWT bearer), versioning (/v1), error model, and examples.
+# Prompt1: Fill paths with endpoints: POST /designs (submit requirements), GET /designs/{id} (status/result), POST /designs/{id}/artifacts (choose artifact types to generate), GET /designs/{id}/artifacts/{artifactId} (download), POST /reviews (request design review), GET /reviews/{id}. Add detailed request/response schemas, pagination where relevant, standard errors, idempotency keys, and examples.
+# Prompt2: Add JSON Schema constraints for input fields (max lengths, enums for targetCloud, diagramStyle), and clear error examples for 400/401/403/404/429/500.
+
+openapi: 3.0.0
+info:
+  title: Architecture Design API
+  version: 1.0.0
+servers:
+  - url: https://api.architecture-design.com/v1
+tags:
+  - name: Designs
+  - name: Artifacts
+  - name: Reviews
+paths:
+  /designs:
+    post:
+      summary: Submit design requirements
+      operationId: submitDesignRequirements
+      tags: [Designs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DesignRequirementsRequest'
+            examples:
+              example1:
+                value:
+                  name: "E-commerce Platform"
+                  requirements:
+                    - "Scalable to 1M users"
+                    - "PCI DSS compliance"
+                  description: "Online store for electronics."
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Unique key to ensure idempotent requests.
+      responses:
+        '201':
+          description: Design created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesignCreatedResponse'
+              examples:
+                success:
+                  value:
+                    id: "dsgn_123"
+                    status: "pending"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /designs/{id}:
+    get:
+      summary: Get design status/result
+      operationId: getDesignStatus
+      tags: [Designs]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: includeArtifacts
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Include generated artifacts in response
+      responses:
+        '200':
+          description: Design status/result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesignStatusResponse'
+              examples:
+                pending:
+                  value:
+                    id: "dsgn_123"
+                    status: "pending"
+                completed:
+                  value:
+                    id: "dsgn_123"
+                    status: "completed"
+                    result:
+                      summary: "Design completed."
+                      artifacts:
+                        - id: "art_1"
+                          type: "diagram"
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /designs/{id}/artifacts:
+    post:
+      summary: Choose artifact types to generate
+      operationId: chooseArtifactTypes
+      tags: [Artifacts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Unique key to ensure idempotent requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactTypesRequest'
+            examples:
+              example1:
+                value:
+                  types: ["diagram", "specification"]
+      responses:
+        '202':
+          description: Artifact generation started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactGenerationResponse'
+              examples:
+                started:
+                  value:
+                    artifactIds: ["art_1", "art_2"]
+                    status: "generating"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /designs/{id}/artifacts/{artifactId}:
+    get:
+      summary: Download generated artifact
+      operationId: downloadArtifact
+      tags: [Artifacts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: artifactId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Artifact file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /reviews:
+    post:
+      summary: Request design review
+      operationId: requestDesignReview
+      tags: [Reviews]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Unique key to ensure idempotent requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+            examples:
+              example1:
+                value:
+                  designId: "dsgn_123"
+                  reviewers: ["alice@example.com", "bob@example.com"]
+      responses:
+        '201':
+          description: Review requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCreatedResponse'
+              examples:
+                success:
+                  value:
+                    id: "rev_456"
+                    status: "pending"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /reviews/{id}:
+    get:
+      summary: Get review status/result
+      operationId: getReviewStatus
+      tags: [Reviews]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Review status/result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewStatusResponse'
+              examples:
+                pending:
+                  value:
+                    id: "rev_456"
+                    status: "pending"
+                completed:
+                  value:
+                    id: "rev_456"
+                    status: "completed"
+                    result:
+                      summary: "Review completed."
+                      comments:
+                        - "Meets requirements."
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  schemas:
+    DesignRequirementsRequest:
+      type: object
+      required:
+        - name
+        - requirements
+      properties:
+        name:
+          type: string
+        requirements:
+          type: array
+          items:
+            type: string
+            maxLength: 200
+          minItems: 1
+          maxItems: 20
+        description:
+          type: string
+          maxLength: 500
+        targetCloud:
+          type: string
+          enum: ["aws", "azure", "gcp", "on-prem"]
+          description: Target cloud provider or environment
+        diagramStyle:
+          type: string
+          enum: ["mermaid", "plantuml", "drawio"]
+          description: Preferred diagram style
+    DesignCreatedResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+    DesignStatusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        result:
+          type: object
+          properties:
+            summary:
+              type: string
+            artifacts:
+              type: array
+              items:
+                $ref: '#/components/schemas/ArtifactSummary'
+    ArtifactSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+    ArtifactTypesRequest:
+      type: object
+      required:
+        - types
+      properties:
+        types:
+          type: array
+          items:
+            type: string
+    ArtifactGenerationResponse:
+      type: object
+      properties:
+        artifactIds:
+          type: array
+        ReviewRequest:
+          type: object
+          required:
+            - designId
+            - reviewers
+          properties:
+            designId:
+              type: string
+              maxLength: 50
+            reviewers:
+              type: array
+              items:
+                type: string
+                format: email
+                maxLength: 100
+              minItems: 1
+              maxItems: 10
+        reviewers:
+          type: array
+          items:
+            type: string
+    ReviewCreatedResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+    ReviewStatusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        result:
+          type: object
+          properties:
+            summary:
+              type: string
+            comments:
+              type: array
+              items:
+                type: string
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missingField:
+              value:
+                code: 400
+                message: "Missing required field 'name'."
+            invalidEnum:
+              value:
+                code: 400
+                message: "Invalid value for 'targetCloud'. Must be one of: aws, azure, gcp, on-prem."
+            tooLong:
+              value:
+                code: 400
+                message: "Field 'description' exceeds maximum length."
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            designNotFound:
+              value:
+                code: 404
+                message: "Design with id 'dsgn_123' not found."
+            artifactNotFound:
+              value:
+                code: 404
+                message: "Artifact with id 'art_1' not found."
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            duplicateRequest:
+              value:
+                code: 409
+                message: "Duplicate request detected (idempotency key)."
+            alreadyExists:
+              value:
+                code: 409
+                message: "Design with the same name already exists."
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error:
+              value:
+                code: 500
+                message: "Internal server error."
+            dbFailure:
+              value:
+                code: 500
+                message: "Database connection failed."
+            unexpected:
+              value:
+                code: 500
+                message: "Unexpected error occurred."
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missingToken:
+              value:
+                code: 401
+                message: "Missing authentication token."
+            invalidToken:
+              value:
+                code: 401
+                message: "Invalid or expired token."
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            notAllowed:
+              value:
+                code: 403
+                message: "User does not have permission to access this resource."
+            designLocked:
+              value:
+                code: 403
+                message: "Design is locked for editing."
+    TooManyRequests:
+      description: Too Many Requests
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            rateLimit:
+              value:
+                code: 429
+                message: "Rate limit exceeded. Please try again later."
+            burstLimit:
+              value:
+                code: 429
+                message: "Too many requests in a short period."
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+tags:
+  - name: Designs
+  - name: Artifacts
+  - name: Reviews
+paths: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+security:
+  - bearerAuth: []
